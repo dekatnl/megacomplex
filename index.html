@@ -196,7 +196,7 @@ body='<p>Samen sinds dag '+r.since+' · '+loc(i)+'</p>'+lines({'Gezamenlijk sald
 let why=kids.length>=2?'Gezin compleet':!spacious(r)?'Grotere woning nodig':elapsed<2?'Vanaf dag '+(r.since+2):mood(r,i).score<60?'Minimaal 60 woonpunten':r.debt||r.childDebt?'Los eerst de achterstand af':r.wallet<200?'€ 200 spaargeld nodig':''
 body+='<small>Een kind kost het gezin € 200 bij de geboorte en € 40 per dag. Een speeltuin in de buurt verhoogt het woonplezier.</small>'+btn('Gezinsuitbreiding',why||'Kind verwelkomen','baby('+i+')',!!why)
 }else if(mate){
-body='<p>Relatie sinds dag '+r.since+'. Samenwonen kan vanaf dag '+(r.since+2)+'. Kies welke woning je houdt. De andere komt vrij zonder verkoopopbrengst. Beide banen, spaargeld en schulden gaan mee.</p>'+[i,r.date].map(j=>btn(label(S.rooms[j])+'<small>'+loc(j)+'</small>',spacious(S.rooms[j])?'Hier samenwonen':'Te klein','joinHome('+j+')',elapsed<2||!spacious(S.rooms[j]))).join('')+btn('Relatie beëindigen','','unlink('+i+')')
+body='<p>Relatie sinds dag '+r.since+'. Samenwonen kan vanaf dag '+(r.since+2)+'. Kies welke woning je houdt. De andere komt vrij. Was die al verkocht, dan levert een nieuwe verkoop alleen 25% bemiddeling op. Beide banen, spaargeld en schulden gaan mee.</p>'+[i,r.date].map(j=>btn(label(S.rooms[j])+'<small>'+loc(j)+'</small>',spacious(S.rooms[j])?'Hier samenwonen':'Te klein','joinHome('+j+')',elapsed<2||!spacious(S.rooms[j]))).join('')+btn('Relatie beëindigen','','unlink('+i+')')
 }else body='<p>Kies een bewoner voor een kennismaking.</p>'+(S.rooms.map((p,j)=>j!==i&&freeAdult(p)?btn(p.owner+'<small>'+loc(j)+'</small>','Kennismaken','meet('+i+','+j+')'):'').join('')||'<small>Er is nog geen andere alleenstaande bewoner.</small>')
 show(r.owner+(mate?' en '+mate.owner:''),body+btn('Alle gezinnen','›','families()'))}
 function meet(i,j){let a=S.rooms[i],b=S.rooms[j];if(i===j||!freeAdult(a)||!freeAdult(b))return
@@ -209,7 +209,7 @@ let a=S.rooms[i],j=a.date,b=S.rooms[j];if(b?.date!==i||day()-a.since<2||!spaciou
 a.partner={owner:b.owner,worked:b.worked||0,shift:b.shift||0};if(b.job!=null)a.partner.job=b.job
 for(let k of ['wallet','debt','earned','yesterday'])a[k]=(a[k]||0)+(b[k]||0)
 delete a.date;a.since=day();a.kids=[]
-S.rooms[j]={k:b.k,health:b.health,clean:b.clean,sound:!!b.sound,wait:S.t+10};finish13();family(i)}
+S.rooms[j]={k:b.k,health:b.health,clean:b.clean,sound:!!b.sound,resale:!b.tenant||!!b.resale,wait:S.t+10};finish13();family(i)}
 function baby(i){let r=S.rooms[i];if(!r?.partner||r.kids.length>=2||day()-r.since<2||r.debt||r.childDebt||r.wallet<200||mood(r,i).score<60||!spacious(r))return
 r.wallet-=200;r.kids.push({name:['Pip','Mats','Tess','Levi','Nina','Mo','Luca','Roos'][S.families++%8],born:day()});finish13();family(i)}
 function familyDay(){
@@ -301,7 +301,7 @@ if(r.health>0&&r.health<35&&!r.anchor&&(i+day())%4===0)r.health=0
 if(r.owner){
 let score=mood(r,i).score;r.bad=score<45?(r.bad||0)+1:0
 if(r.tenant&&r.bad>=3){S.moves.unshift({name:r.owner,i,d:day()});S.moves.length=Math.min(6,S.moves.length)
-S.rooms[i]={k:r.k,health:r.health,clean:r.clean,sound:!!r.sound,wait:S.t+18}}}})}
+S.rooms[i]={k:r.k,health:r.health,clean:r.clean,sound:!!r.sound,resale:!!r.resale,wait:S.t+18}}}})}
 function alerts(){return S.rooms.filter((r,i)=>r&&(broken(r)||r.owner&&mood(r,i).score<70)).length}
 function notices(){return (S.incident?btn(disasters[S.incident.kind],'Oplossen','incidents()'):'')+btn('Woonplezier en klachten','Bekijk','wellbeing()')+btn('Storingen en onderhoud',S.rooms.filter(broken).length,'operations()')+S.moves.map(m=>'<small>Dag '+m.d+' · '+esc(m.name)+' is verhuisd uit '+loc(m.i)+'.</small>').join('')+'<h3>Woningaanvragen</h3>'}
 
@@ -406,25 +406,27 @@ r.stock??=[24,...[1,2,3].map(j=>j<=r.lv?8:0)];r.sold??=[0,0,0,0];r.auto??=true
 }
 if(bed(r))r.rate??=r.k===102?380:750}
 function init16(){S.rooms.forEach(prep16);if(!S.rooms.some(r=>r?.anchor))S.rooms.find(r=>r?.k===3).anchor=true
-S.awards??=[];S.nights??=0;S.repairs??=0;S.nextEvent??=day()+2;S.guests??=0}
-const unit=(r,j)=>Math.max(1,Math.round(types[r.k][2]/(end(r)-opening(r))*[.16,.11,.14,.18][j]*(1+.09*Math.sin(day()+j+r.k))))
-function buy16(r,j,n){
+S.awards??=[];S.nights??=0;S.repairs??=0;S.nextEvent??=day()+4;S.guests??=0}
+const unit=(r,j)=>Math.max(1,Math.round(types[r.k][2]/(end(r)-opening(r))*[.16,.07,.08,.09][j]/Math.sqrt(sameShops(r.k))*(1+.09*Math.sin(day()+j+r.k))))
+const sameShops=k=>Math.max(1,S.rooms.filter(r=>r?.k===k).length)
+const supplies=r=>{let n=0;for(let j=0;j<=(r.lv||0);j++)if(!r.disabledGoods?.[j])n+=unit(r,j);return n*(end(r)-opening(r))}
+function buy16(r,j,n,credit=false){
 let p=n*unit(r,j)
-if(S.money<p)return false
+if(!credit&&S.money<p)return false
 S.money-=p;r.stock[j]+=n;r.short=false;S.book.purchases=(S.book.purchases||0)+p;trading(r).cost+=p;return true}
 function order16(i,j){let r=S.rooms[i];if(j>(r.lv||0))return;buy16(r,j,16);finish13();stockUI(i)}
 function inventorySale(r,amount){
 let lv=r.lv||0,total=0
 for(let j=0;j<=lv;j++){
-if(r.disabledGoods?.[j])continue;if(!r.stock[j]&&r.auto)buy16(r,j,16)
+if(r.disabledGoods?.[j])continue;if(!r.stock[j]&&r.auto&&!buy16(r,j,16))buy16(r,j,1,true)
 if(r.stock[j]>0){r.stock[j]--;r.sold[j]++;total+=j?.35:1}}
 r.short=total===0;r.missed=(r.missed||0)+(r.short?1:0)
 return Math.round(amount*total/(1+lv*.35))}
 function toggle16(i){let r=S.rooms[i];r.auto=!r.auto;save();stockUI(i)}
 function assortment16(i,j){let r=S.rooms[i];r.disabledGoods??=[false,false,false,false];r.disabledGoods[j]=!r.disabledGoods[j];save();stockUI(i)}
 function stockUI(i){
-let r=S.rooms[i],lv=r.lv||0,p=types[r.k][1]/2
-show(label(r)+' · niveau '+(lv+1),'<small>'+tiers[lv]+' · Kas '+e(S.money)+'</small>'+btn('Automatisch inkopen',r.auto?'Aan':'Uit','toggle16('+i+')')+'<small>Elk openingsuur verkoop je één partij per beschikbaar artikel. Bij nul bestelt de zaak automatisch 16 partijen als er geld is. Inkoopprijzen veranderen dagelijks.</small>'+goods[r.k].map((n,j)=>j>lv?'<p class=locked>'+n+' · niveau '+(j+1)+'</p>':btn(n+' · '+r.stock[j]+' op voorraad<small>'+e(unit(r,j))+' inkoop · '+r.sold[j]+' verkocht</small>','+16 · '+e(16*unit(r,j)),'order16('+i+','+j+')',S.money<16*unit(r,j)||r.disabledGoods?.[j])+(j?btn(r.disabledGoods?.[j]?'In assortiment opnemen':'Uit assortiment halen',r.disabledGoods?.[j]?'Uit':'Actief','assortment16('+i+','+j+')'):'')).join('')+(lv<3?btn('Niveau '+(lv+2)+' · '+goods[r.k][lv+1],e(p),'upgrade('+i+')',S.money<p):'')+btn('Terug','Zaak','inspect('+i+')'))}
+let r=S.rooms[i],lv=r.lv||0,p=lv<3?upPrice(r):0
+show(label(r)+' · niveau '+(lv+1),'<small>'+tiers[lv]+' · Kas '+e(S.money)+'</small>'+btn('Automatisch inkopen',r.auto?'Aan':'Uit','toggle16('+i+')')+'<small>Elk openingsuur verkoop je één partij per beschikbaar artikel. Bij nul bestelt de zaak automatisch 16 partijen. Is er te weinig geld, dan koopt de zaak per uur één partij op rekening. Inkoopprijzen veranderen dagelijks.</small>'+goods[r.k].map((n,j)=>j>lv?'<p class=locked>'+n+' · niveau '+(j+1)+'</p>':btn(n+' · '+r.stock[j]+' op voorraad<small>'+e(unit(r,j))+' inkoop · '+r.sold[j]+' verkocht</small>','+16 · '+e(16*unit(r,j)),'order16('+i+','+j+')',S.money<16*unit(r,j)||r.disabledGoods?.[j])+(j?btn(r.disabledGoods?.[j]?'In assortiment opnemen':'Uit assortiment halen',r.disabledGoods?.[j]?'Uit':'Actief','assortment16('+i+','+j+')'):'')).join('')+(lv<3?btn('Niveau '+(lv+2)+' · '+goods[r.k][lv+1],e(p),'upgrade('+i+')',S.money<p):'')+btn('Terug','Zaak','inspect('+i+')'))}
 const feedback=['Prettig geholpen en alles op orde.','Het was hier niet schoon.','Ik stond voor een gesloten deur.','Mijn keuze was uitverkocht.','De wachtrij was te lang.','De kamer was de prijs waard.','De kamer was te duur.','Wat een luxe en service!','Het was koud op mijn kamer.']
 function review16(r,isBed=false){
 let s=3+(r.lv||0)*.62+(isBed?.9:staff(S.rooms.indexOf(r)).length*.55),why=isBed?5:0
@@ -442,6 +444,7 @@ const touristNames=['Jade','Bo','Leo','Cleo','Sven','Anouk','Omar','Rosa']
 function opinions(i){let r=S.rooms[i];show(label(r)+' · recensies',(r.ratings||[]).map(v=>'<div class=forecast>'+stars(v.s)+' · '+touristNames[v.who]+'<small>Dag '+v.d+'</small>'+feedback[v.why]+'</div>').join('')||'<p>Nog geen recensies. Bezoekers beoordelen de zaak aan het eind van de dag. Hotelgasten beoordelen hun kamer bij vertrek.</p>')}
 function ratingBtn(i){let r=S.rooms[i];return btn('Recensies',avg16(r)?stars(Math.round(avg16(r)))+' '+avg16(r).toFixed(1):'Nieuw','opinions('+i+')')}
 function allReviews(){show('Bezoekersrecensies',S.rooms.map((r,i)=>r?.ratings?.length?btn(label(r)+'<small>'+loc(i)+'</small>',stars(Math.round(avg16(r))),'opinions('+i+')'):'').join('')||'<p>De eerste recensies komen na sluitingstijd.</p>')}
+const guestBonus=()=>Math.min(20,S.rooms.filter(r=>r?.visitor!=null).length)
 const reception=()=>S.rooms.some(r=>r?.k===101&&!broken(r))
 function tourism(h){
 for(let r of S.rooms)if(hotel(r)){
@@ -453,7 +456,7 @@ let chance=.87+accessBonus()/200+(avg16(r)||3)*.035-(r.rate/(r.k===102?380:750)-
 if(Math.random()<chance){r.visitor=Math.floor(Math.random()*8);r.paid=r.rate;S.guests++;S.money+=r.paid;S.book.stays=(S.book.stays||0)+r.paid}}
 if(h===4&&r.visitor!=null){review16(r,true);S.nights++;r.clean=Math.max(0,r.clean-18);delete r.visitor;delete r.paid;delete r.cold}
 }}
-function hotels(){show('Hotel en toerisme',lines({'Receptie':reception()?'Open':'Ontbreekt of defect','Kamers':S.rooms.filter(bed).length,'Gasten':S.rooms.filter(r=>r?.visitor!=null).length,'Overnachtingen':S.nights})+'<p>Voor alle kamers volstaat één werkende receptie. Aankomst rond 15.00 uur, vertrek rond 11.00 uur. De prijs, bereikbaarheid, netheid en recensies beïnvloeden de bezetting.</p>'+btn('Hotel bouwen','Kies plek','hotelBuild()')+S.rooms.map((r,i)=>hotel(r)?btn(label(r)+'<small>'+loc(i)+'</small>',r.visitor!=null?touristNames[r.visitor]:bed(r)?e(r.rate):'Bekijk','inspect('+i+')'):'').join(''))}
+function hotels(){show('Hotel en toerisme',lines({'Receptie':reception()?'Open':'Ontbreekt of defect','Kamers':S.rooms.filter(bed).length,'Gasten':S.rooms.filter(r=>r?.visitor!=null).length,'Overnachtingen':S.nights,'Omzetbonus door gasten':'+'+guestBonus()+'%'})+'<p>Voor alle kamers volstaat één werkende receptie. Aankomst rond 15.00 uur, vertrek rond 11.00 uur. De prijs, bereikbaarheid, netheid en recensies beïnvloeden de bezetting. Elke hotelgast verhoogt de omzet van je zaken met 1%, tot maximaal 20%.</p>'+btn('Hotel bouwen','Kies plek','hotelBuild()')+S.rooms.map((r,i)=>hotel(r)?btn(label(r)+'<small>'+loc(i)+'</small>',r.visitor!=null?touristNames[r.visitor]:bed(r)?e(r.rate):'Bekijk','inspect('+i+')'):'').join(''))}
 function hotelBuild(){show('Hotel bouwen',S.rooms.map((r,i)=>r?'':btn(loc(i),'Kiezen','choose('+i+',5)')).join('')||btn('Vol','Etage','expand()'))}
 function changeRate(i,v){let r=S.rooms[i];r.rate=Math.max(100,Math.min(1500,r.rate+v));save();inspect(i)}
 function hotelPanel(i){let r=S.rooms[i];return (bed(r)?'<h3>'+ (r.visitor!=null?'Gast · '+touristNames[r.visitor]+' · '+e(r.paid):'Beschikbaar')+'</h3><div class=row>'+btn('− € 50','','changeRate('+i+',-50)')+e(r.rate)+btn('+ € 50','','changeRate('+i+',50)')+'</div><small>Prijs per volgende nacht</small>'+ratingBtn(i):'')+'<p>Dagkosten '+e(r.k===101?90:r.k===102?35:65)+'</p>'+btn('Hoteloverzicht','›','hotels()')}
@@ -470,7 +473,7 @@ function events16(h){
 for(let adult of adults()){let {i,j,act}=activity16(adult);if(act==='Bezoekt'&&S.rooms[j].k===profile(S.rooms[i],i)[1])adult.visit=day()}
 let a=S.incident
 if(a?.left&&!--a.left){if(a.kind!==3)S.repairs++;delete S.incident;S.nextEvent=day()+3+Math.floor(Math.random()*4);say('Voorbij · '+disasters[a.kind])}
-if(!a&&h===23&&day()>=S.nextEvent){let kind=[0,1,3,season(day())===3?2:1][Math.floor(Math.random()*4)];S.incident={kind,left:kind===3?24:0};say(disasters[kind])}}
+if(!a&&h===23&&day()>=S.nextEvent){let pool=[[0,1,3],[0,3],[0,1,3],[0,1,2,3]][season(day())],kind=pool[Math.floor(Math.random()*pool.length)];S.incident={kind,left:kind===3?24:0};say(disasters[kind])}}
 function goals16(){
 return [['Publiekslieveling','zaken met minstens 4 sterren',S.rooms.filter(r=>business(r)&&avg16(r)>=4).length,3],['Gastheer','overnachtingen',S.nights,10],['Reddingsploeg','storingen opgelost',S.repairs,2]]}
 function awards16(j){let goals=goals16()
@@ -540,8 +543,8 @@ return pairs.some(p=>p.includes(r.k)&&S.rooms.slice(f,f+3).some(b=>b&&b.k!==r.k&
 function forecast(k,i){
 let count=1+S.rooms.filter(r=>r?.k===k).length
 let pair=pairs.some(p=>p.includes(k)&&S.rooms.slice(level(i)*3,level(i)*3+3).some(r=>r&&r.k!==k&&p.includes(r.k)))
-let val=Math.round(types[k][2]*(1+accessBonus()/100)*([1,1.05,1.15,1.30][traffic(i)])*(index13(cat(k))/100)/Math.sqrt(count)*(1+Math.min(owners(),25)*.04)*(pair?1.25:1))
-return e(Math.round(val*.7)-cost({k}))+' netto per dag'+(count>1?' · concurrentie':'')+(cat(k)===trend()?' · populair':'')
+let val=Math.round(types[k][2]*(1+accessBonus()/100)*(1+guestBonus()/100)*([1,1.05,1.15,1.30][traffic(i)])*(index13(cat(k))/100)/Math.sqrt(count)*(1+Math.min(owners(),25)*.04)*(pair?1.25:1))
+return e(Math.round(val*.7)-cost({k})-Math.round(types[k][2]*.16/Math.sqrt(count)))+' netto per dag'+(count>1?' · concurrentie':'')+(cat(k)===trend()?' · populair':'')
 }
 function catalog(){choose(-1)}
 function choose(i,tab=0){
@@ -560,7 +563,7 @@ const clock=h=>String((h+6)%24).padStart(2,'0')+'.00'
 const business=r=>r&&!house(r.k)&&!hotel(r),opening=r=>[67,68,69,70].includes(r.k)?12:late.has(r.k)?8:0,end=r=>late.has(r.k)?20:16
 const openNow=(r,h=hour())=>business(r)&&!out16()&&!broken(r)&&h>=opening(r)&&h<end(r)
 const hours=r=>clock(opening(r))+' tot '+clock(end(r))
-const rent=r=>Math.round((90+Math.sqrt(types[r.k][1])*1.15)/10)*10
+const rent=r=>Math.round((100+Math.sqrt(types[r.k][1])*1.5)/10)*10
 const due=r=>r.tenant?rent(r):90,fee=r=>r.tenant?'Huur':'Servicekosten'
 const capacity=r=>r.lv>=2?2:1,staff=i=>adults().filter(r=>r.job===i)
 const wage=r=>Math.round((210+types[r.k][2]*.16+(r.lv||0)*60+(late.has(r.k)?55:0))/8)*8
@@ -601,10 +604,11 @@ show(groups[c],lines({'Normale vraag':'100%',...Object.fromEntries(Object.entrie
 function calendar13(){show('Kalender',btn('Terug','Markt','market()')+Array.from({length:28},(_,i)=>card13(day()+i)).join(''))}
 function event13(){
 let f=S.fest,d=day()+1
-show('Eigen evenement',card13(d)+'<p>Voor € 375 verhoog je morgen de vraag in één branche met 55 procentpunten. Een evenement duurt één speldag.</p>'+(f?.d===d?'<h3>Geboekt · '+events[f.c]+'</h3>':groups.slice(1).map((n,j)=>btn(events[j+1]+'<small>'+n+' · '+allShops(j+1).length+' zaken</small>',index13(j+1,d)+'% → '+(index13(j+1,d)+55)+'%','book13('+(j+1)+')',!allShops(j+1).length||S.money<375||f?.d===day())).join(''))+(f?.d===day()?'<p>Er loopt al een evenement. Morgen kun je opnieuw boeken.</p>':'')+btn('Terug','Markt','market()'))}
+show('Eigen evenement',card13(d)+'<p>Een evenement verhoogt morgen de vraag in één branche met 55 procentpunten en duurt één speldag. Vanaf vier zaken in een branche stijgt de prijs mee.</p>'+(f?.d===d?'<h3>Geboekt · '+events[f.c]+'</h3>':groups.slice(1).map((n,j)=>btn(events[j+1]+'<small>'+n+' · '+allShops(j+1).length+' zaken · '+index13(j+1,d)+'% → '+(index13(j+1,d)+55)+'% vraag</small>',e(eventPrice(j+1)),'book13('+(j+1)+')',!allShops(j+1).length||S.money<eventPrice(j+1)||f?.d===day())).join(''))+(f?.d===day()?'<p>Er loopt al een evenement. Morgen kun je opnieuw boeken.</p>':'')+btn('Terug','Markt','market()'))}
+const adScale=c=>Math.max(1,allShops(c).length/3),adPrice=(c,j)=>Math.round(ads[j][1]*adScale(c)/5)*5,eventPrice=c=>Math.round(375*adScale(c)/5)*5
 function charge13(p){S.money-=p;S.book.marketing=(S.book.marketing||0)+p}
 function finish13(){save();hud();draw()}
-function book13(c){if(S.fest?.d>=day()||!allShops(c).length||S.money<375)return;S.fest={c,d:day()+1};charge13(375);finish13();event13()}
+function book13(c){if(S.fest?.d>=day()||!allShops(c).length||S.money<eventPrice(c))return;S.fest={c,d:day()+1};charge13(eventPrice(c));finish13();event13()}
 function survey13(buy=false){
 if(S.survey<day()&&buy&&S.money>=150){charge13(150);S.survey=day()+6;finish13()}
 if(S.survey<day())return show('Marktonderzoek','<p>Ontvang zeven dagen toegang tot de vraagprognose en de acties van concurrenten. De prognose schuift elke ochtend mee.</p>'+btn('Rapport kopen','€ 150','survey13(true)',S.money<150)+btn('Terug','Markt','market()'))
@@ -612,12 +616,12 @@ let cs=[1,2,3,4],avg=c=>Math.round(Array.from({length:7},(_,i)=>index13(c,day()+
 cs.sort((a,b)=>avg(b)-avg(a))
 show('Marktonderzoek','<small>Toegang tot en met dag '+S.survey+'</small><p>Hoogste gemiddelde vraag deze week · '+groups[cs[0]]+' met '+avg(cs[0])+'%.</p>'+btn('Terug','Markt','market()')+Array.from({length:7},(_,i)=>{let d=day()+i;return card13(d)+'<small>'+rival(d)[0]+' · '+groups[rival(d)[1]]+' −'+pressure(d)+'%</small>'+lines(Object.fromEntries(cs.map(c=>[groups[c],index13(c,d)+'%'])))}).join(''))}
 function campaigns(){
-show('Reclame','<small>Kies een branche. Er kan per branche één campagne tegelijk lopen.</small>'+groups.slice(1).map((n,j)=>btn(n,running(j+1)?'Actief':allShops(j+1).length+' zaken','plans('+(j+1)+')',!allShops(j+1).length)).join('')+btn('Terug','Markt','market()')+'<h3>Campagneresultaten</h3>'+(S.ads.map(a=>{let [n,p]=ads[a.kind];return '<div class=forecast>'+n+' · '+groups[a.c]+'<small>'+(a.until>nowHour()?a.until-nowHour()+' uur resterend':'Afgerond')+'</small>'+lines({'Investering':e(p),'Extra omzet':e(a.sales),'Resultaat vóór belasting':e(a.sales-p),'Rendement':Math.round(100*(a.sales-p)/p)+'%'})+'</div>'}).join('')||'<p>Nog geen campagnes.</p>'))}
+show('Reclame','<small>Kies een branche. Er kan per branche één campagne tegelijk lopen.</small>'+groups.slice(1).map((n,j)=>btn(n,running(j+1)?'Actief':allShops(j+1).length+' zaken','plans('+(j+1)+')',!allShops(j+1).length)).join('')+btn('Terug','Markt','market()')+'<h3>Campagneresultaten</h3>'+(S.ads.map(a=>{let n=ads[a.kind][0],p=a.paid??ads[a.kind][1];return '<div class=forecast>'+n+' · '+groups[a.c]+'<small>'+(a.until>nowHour()?a.until-nowHour()+' uur resterend':'Afgerond')+'</small>'+lines({'Investering':e(p),'Extra omzet':e(a.sales),'Resultaat vóór belasting':e(a.sales-p),'Rendement':Math.round(100*(a.sales-p)/p)+'%'})+'</div>'}).join('')||'<p>Nog geen campagnes.</p>'))}
 function plans(c){
 let a=running(c)
-show('Reclame · '+groups[c],'<p>Extra omzet op de basisverkoop van alle zaken in deze branche. Gesloten zaken leveren niets op. De kosten betaal je direct.</p>'+(a?'<h3>'+ads[a.kind][0]+' · '+(a.until-nowHour())+' uur resterend</h3>':ads.map(([n,p,b,h],j)=>btn(n+'<small>+'+b+'% · '+h+' uur</small>',e(p),'advertise('+c+','+j+')',S.money<p||!allShops(c).length)).join(''))+btn('Terug','Resultaten','campaigns()'))}
-function advertise(c,j){let [n,p,b,h]=ads[j];if(S.money<p||!allShops(c).length||running(c))return
-charge13(p);S.ads.unshift({c,kind:j,from:nowHour(),until:nowHour()+h,sales:0});S.ads.length=Math.min(20,S.ads.length);finish13();campaigns()}
+show('Reclame · '+groups[c],'<p>Extra omzet op de basisverkoop van alle zaken in deze branche. Gesloten zaken leveren niets op. De kosten betaal je direct. Vanaf vier zaken in een branche stijgt de prijs mee.</p>'+(a?'<h3>'+ads[a.kind][0]+' · '+(a.until-nowHour())+' uur resterend</h3>':ads.map(([n,,b,h],j)=>[n,adPrice(c,j),b,h]).map(([n,p,b,h],j)=>btn(n+'<small>+'+b+'% · '+h+' uur</small>',e(p),'advertise('+c+','+j+')',S.money<p||!allShops(c).length)).join(''))+btn('Terug','Resultaten','campaigns()'))}
+function advertise(c,j){let h=ads[j][3],p=adPrice(c,j);if(S.money<p||!allShops(c).length||running(c))return
+charge13(p);S.ads.unshift({c,kind:j,from:nowHour(),until:nowHour()+h,sales:0,paid:p});S.ads.length=Math.min(20,S.ads.length);finish13();campaigns()}
 function landscape(d){
 let s=season(d)
 rect(0,0,W,H,['#f5eabb0f','#ffc54524','#c967382f','#cfecff42'][s])
@@ -648,31 +652,31 @@ for(let j=1;j<60;j++){let x=j*4,t=y-2+Math.sin(j*.32)*1.5;shape(['#dc573d','#fab
 
 const trend=(d=day())=>1+(d-1)%4
 const demand=r=>(index13(cat(r.k))/100)/Math.sqrt(S.rooms.filter(q=>q?.k===r.k).length)
-const cost=r=>Math.round(types[r.k][2]*(.29+.03*(r.lv||0)))
+const cost=r=>Math.round(types[r.k][2]*(.25+.03*(r.lv||0)))
 const trading=r=>r.ledger??={sales:0,pay:0,cost:0}
 const result=b=>b.sales-b.pay-b.cost
 function report(){
 let shops=S.rooms.map((r,i)=>({r,i})).filter(x=>business(x.r)).sort((a,b)=>income(a.r)-income(b.r))
 show('Resultaat per zaak','<p>Vandaag is er 25% extra vraag naar '+groups[trend()].toLowerCase()+'. Morgen geldt dit voor '+groups[trend(day()+1)].toLowerCase()+'.</p><small>Identieke zaken delen de vraag. Twee dezelfde zaken halen ieder circa 71% van de gebruikelijke omzet. Huur en servicekosten staan apart in het kasboek.</small><h3>Verwacht per volledige dag</h3>'+shops.map(({r,i})=>btn(label(r)+' · '+loc(i)+'<small>Vandaag '+e(result(trading(r)))+' · Gisteren '+(r.prev==null?'onbekend':e(r.prev))+'</small>',e(income(r)),'inspect('+i+')')).join('')+btn('Kasboek','›','finances()'))}
 function breakdown(r){let b=trading(r)
-return '<h3>Vandaag</h3>'+lines({'Omzet':e(b.sales),'Lonen':e(b.pay),'Exploitatie en inkoop':e(b.cost),'Resultaat':e(result(b)),'Gisteren':r.prev==null?'Onbekend':e(r.prev)})+'<small>Dagkosten '+e(cost(r))+' · Vraag '+Math.round(100*demand(r))+'% van normaal</small>'}
+return '<h3>Vandaag</h3>'+lines({'Omzet':e(b.sales),'Lonen':e(b.pay),'Exploitatie en inkoop':e(b.cost),'Resultaat':e(result(b)),'Gisteren':r.prev==null?'Onbekend':e(r.prev)})+'<small>Exploitatie '+e(cost(r))+' en inkoop circa '+e(supplies(r))+' per dag · Vraag '+Math.round(100*demand(r))+'% van normaal</small>'}
 
-const gross=r=>Math.round(types[r.k][2]*(1+accessBonus()/100)*travelBonus(r)*(broken(r)?0:r.clean<50?.65:r.clean<75?.85:1)*demand(r)*(1+Math.min(owners(),25)*.04)*(1+(r.lv||0)*.35)*(bonus(r)?1.25:1))
+const gross=r=>Math.round(types[r.k][2]*(1+accessBonus()/100)*(1+guestBonus()/100)*travelBonus(r)*(broken(r)?0:r.clean<50?.65:r.clean<75?.85:1)*demand(r)*(1+Math.min(owners(),25)*.04)*(1+(r.lv||0)*.35)*(bonus(r)?1.25:1))
 const base=r=>Math.round(gross(r)*.70),extra=r=>Math.round(gross(r)*.46)
 const net=b=>(b.stays||0)-(b.hotelCost||0)-(b.purchases||0)+(b.parking||0)-(b.underCost||0)+b.sales+b.rent+b.fees-b.pay-(b.cost||0)-(b.service||0)-(b.interest||0)-(b.tax||0)-(b.marketing||0)
 function settle(h){carPark(h);service(h);tourism(h);
-let b=S.book
+let b=S.book,trouble=[0,.8,.55,.65][S.incident?.kind]??1
 for(let r of S.rooms)if(openNow(r,h)){
 let n=h-opening(r),len=end(r)-opening(r),v=base(r)
 let amount=Math.floor(v*(n+1)/len)-Math.floor(v*n/len)
 if(queueSize(S.rooms.indexOf(r),h)===3){amount=Math.round(amount*.9);r.waited=true}
-amount=inventorySale(r,Math.round(amount*([0,.8,.55,.65][S.incident?.kind]??1)));r.served=true
+amount=inventorySale(r,Math.round(amount*trouble));r.served=true
 let ad=running(cat(r.k),nowHour()-1)
 if(ad){let more=Math.round(amount*ads[ad.kind][2]/100);ad.sales+=more;amount+=more;b.adSales=(b.adSales||0)+more}
 let expense=Math.floor(cost(r)*(n+1)/len)-Math.floor(cost(r)*n/len)
 trading(r).sales+=amount;trading(r).cost+=expense;b.cost+=expense;b.sales+=amount;S.money+=amount-expense}
 for(let r of adults())if(working(r,h)){
-let shop=S.rooms[r.job],pay=wage(shop)/8,amount=shop.short?0:pay+Math.round(extra(shop)/8)
+let shop=S.rooms[r.job],pay=wage(shop)/8,amount=shop.short?0:pay+Math.round(extra(shop)/8*trouble)
 r.worked=(r.worked||0)+1;trading(shop).pay+=pay;trading(shop).sales+=amount;let account=S.rooms[homeOf(r)];account.wallet+=pay;account.earned+=pay;b.pay+=pay;b.sales+=amount;S.money+=amount-pay}
 events16(h);if(h===23){for(let r of S.rooms)if(business(r)){if(r.served)review16(r);r.served=false;r.prev=result(trading(r));delete r.ledger}
 for(let r of S.rooms)if(r?.owner){
@@ -707,7 +711,7 @@ save();hud();if(partner)family(i);else inspect(i)}
 function shopInfo(i){
 let r=S.rooms[i],a=staff(i)
 return btn('Markt en reclame',groups[cat(r.k)],'sector('+cat(r.k)+')')+queueInfo(i)+breakdown(r)+'<h3>'+(openNow(r)?'Open':'Gesloten')+' · '+hours(r)+'</h3><p>'+a.length+' van '+capacity(r)+' banen bezet · '+e(wage(r))+' per dienst</p>'+a.map(v=>btn(v.owner,status(v),'inspect('+homeOf(v)+')')).join('')+btn('Personeel kiezen','Bewoners','people()')+'<small>Basisomzet '+e(base(r))+' per dag. Per volledige dienst komt daar netto '+e(8*Math.round(extra(r)/8))+' bij.</small>'}
-function mail(){show('Post',notices()+(S.rooms.map((r,i)=>r?.bid?'<h3>'+r.bid+' · '+label(r)+'</h3><small>'+loc(i)+'</small><p>Ik woon graag dicht bij een '+types[profile(r,i)[1]][0].toLowerCase()+'. Mag ik hier komen wonen?</p>'+btn('Verhuren',e(rent(r))+' per dag','deal('+i+',2)')+btn('Verkopen',e(r.offer),'deal('+i+',1)')+btn('Afwijzen','Volgende','deal('+i+',0)'):'').join('')||'<p>Geen aanvragen. Nieuwe bewoners melden zich overdag.</p>'))}
+function mail(){show('Post',notices()+(S.rooms.map((r,i)=>r?.bid?'<h3>'+r.bid+' · '+label(r)+'</h3><small>'+loc(i)+'</small><p>Ik woon graag dicht bij een '+types[profile(r,i)[1]][0].toLowerCase()+'. Mag ik hier komen wonen?</p>'+btn('Verhuren',e(rent(r))+' per dag','deal('+i+',2)')+btn(r.resale?'Verkopen<small>Al eerder verkocht · bemiddeling</small>':'Verkopen',e(r.offer),'deal('+i+',1)')+btn('Afwijzen','Volgende','deal('+i+',0)'):'').join('')||'<p>Geen aanvragen. Nieuwe bewoners melden zich overdag.</p>'))}
 function deal(i,mode){let r=S.rooms[i];if(!r.bid)return
 if(mode){r.tenant=mode===2;if(!r.tenant)S.money+=r.offer;r.owner=r.bid;r.wallet=due(r)*2;r.debt=0;r.earned=0}
 else r.wait=S.t+8;delete r.bid;shut();if(mode)inspect(i)}
@@ -825,15 +829,15 @@ show('Sterren en doelen','<h3>'+('★'.repeat(S.prizes.length)+'☆'.repeat(5-S.
 function claim(j){let [n,ok,p]=goals()[j];if(!ok||S.prizes.includes(j))return;S.prizes.push(j);S.money+=p;save();hud();awards()}
 const limit=()=>Math.min(100000,10000+floors()*2500)
 function bank(){
-show('Bank en belasting',lines({'Saldo':e(S.money),'Lening':e(S.loan),'Kredietlimiet':e(limit()),'Rente per dag':e(Math.ceil(S.loan*.01)),'Ochtenden in het rood':S.red+' van 3'})+'<p>Om 06.00 uur betaal je 1% rente over de lening en 10% belasting over positieve bedrijfswinst na rente. Aflossen kan op elk moment.</p><small>Drie opeenvolgende ochtenden met een negatief saldo leiden tot faillissement. Je kunt dan een doorstart maken.</small>'+[2500,10000].map(p=>btn('Lenen',e(p),'borrow('+p+')',S.loan+p>limit())).join('')+btn('Aflossen',e(Math.min(2500,S.loan)),'borrow(-Math.min(2500,S.loan))',!S.loan||S.money<Math.min(2500,S.loan))+btn('Hele lening aflossen',e(S.loan),'borrow(-S.loan)',!S.loan||S.money<S.loan)+btn('Kasboek','›','finances()'))}
+show('Bank en belasting',lines({'Saldo':e(S.money),'Lening':e(S.loan),'Kredietlimiet':e(limit()),'Rente per dag':e(Math.ceil(S.loan*.01)),'Dagen zonder winst in het rood':S.red+' van 3'})+'<p>Om 06.00 uur betaal je 1% rente over de lening en 10% belasting over positieve bedrijfswinst na rente. Aflossen kan op elk moment.</p><small>Drie dagen zonder winst met een negatief saldo leiden tot faillissement. De telling begint opnieuw zodra je saldo weer positief is. Je kunt dan een doorstart maken.</small>'+[2500,10000].map(p=>btn('Lenen',e(p),'borrow('+p+')',S.loan+p>limit())).join('')+btn('Aflossen',e(Math.min(2500,S.loan)),'borrow(-Math.min(2500,S.loan))',!S.loan||S.money<Math.min(2500,S.loan))+btn('Hele lening aflossen',e(S.loan),'borrow(-S.loan)',!S.loan||S.money<S.loan)+btn('Kasboek','›','finances()'))}
 function borrow(p){if(!p||S.loan+p<0||S.loan+p>limit()||p<0&&S.money+p<0)return;S.loan+=p;S.money+=p;save();hud();bank()}
 function closeBooks(b){
 b.interest=Math.ceil(S.loan*.01);b.tax=Math.max(0,Math.floor(net(b)*.1))
 S.money-=b.interest+b.tax
-S.red=S.money<0?S.red+1:0;S.failed=S.red>=3}
+S.red=S.money<0?S.red+(net(b)<=0?1:0):0;S.failed=S.red>=3}
 function insolvency(){
-show('Failliet','<p>Je saldo was drie ochtenden negatief. Je spel blijft bewaard. Een doorstart behoudt het gebouw en de bewoners. De bank neemt je schulden over en je begint met € 2.500 en zonder sterren.</p>'+btn('Reservekopie bewaren','JSON','backup(active)')+btn('Doorstart maken','Bevestig','restartBusiness()')+btn('Beginscherm','›','home()'))
-$('panel').querySelector('.row button').onclick=home}
+show('Failliet','<p>Je draaide drie dagen zonder winst met een negatief saldo. Je spel blijft bewaard. Een doorstart behoudt het gebouw en de bewoners. De bank neemt je schulden over en je begint met € 2.500 en zonder sterren.</p>'+btn('Reservekopie bewaren','JSON','backup(active)')+btn('Doorstart maken','Bevestig','restartBusiness()')+btn('Beginscherm','›','home()'))
+let close=$('panel').querySelector('.row button');if(close)close.onclick=home}
 function restartBusiness(){if(!S.failed)return;S.prizes=[];S.money=2500;S.loan=0;S.red=0;S.failed=false;shut()}
 
 function save(){if(!active)return true
@@ -874,8 +878,8 @@ let obj=JSON.parse(await file.text()),i=[1,2,3].find(j=>!slots[j])
 if(active||!i||obj.game!=='MegaComplexStory'||![6,9,10,11,12,13,14,15,16].includes(obj.version)||typeof obj.name!=='string')throw Error()
 newSlot(i,{name:obj.name.slice(0,28),state:validate(obj.state)})}
 catch{$('msg').textContent='Ongeldig of niet ondersteund bestand. Je spellen zijn ongewijzigd.'}}
-const floors=()=>S.rooms.length/3,owners=()=>S.rooms.reduce((n,r)=>n+(r?.owner?1+(r.partner?1:0)+(r.kids?.length||0):0),0),bids=()=>S.rooms.filter(r=>r?.bid).length,price=()=>floors()*2500+1000,
-income=r=>!r?0:hotel(r)?(r.paid||0)-(bed(r)?r.k===102?35:65:90):house(r.k)?(r.owner?due(r):0):base(r)-cost(r)+staff(S.rooms.indexOf(r)).length*8*Math.round(extra(r)/8),
+const floors=()=>S.rooms.length/3,owners=()=>S.rooms.reduce((n,r)=>n+(r?.owner?1+(r.partner?1:0)+(r.kids?.length||0):0),0),bids=()=>S.rooms.filter(r=>r?.bid).length,price=()=>floors()*2500+1000+Math.max(0,floors()-10)**2*120,
+income=r=>!r?0:hotel(r)?(r.paid||0)-(bed(r)?r.k===102?35:65:90):house(r.k)?(r.owner?due(r):0):broken(r)?0:base(r)-cost(r)-supplies(r)+staff(S.rooms.indexOf(r)).length*8*Math.round(extra(r)/8),
 total=()=>S.rooms.reduce((a,r)=>a+income(r),0),level=i=>Math.floor(i/3),loc=i=>(level(i)?'Laag '+(level(i)+1):'Begane grond')+' · '+(i%3+1)
 function say(s){$('note').innerHTML='<span>'+s+'</span>';clearTimeout(timer);timer=setTimeout(()=>$('note').innerHTML='',2300)}
 function hud(){banner16();
@@ -885,7 +889,7 @@ $('season13').style.background=['#236551','#a94c12','#964227','#235774'][season(
 
 $('cash').textContent=e(S.money);$('day').innerHTML='Dag '+day()+'<small>'+clock(hour())+'</small>';$('stats').innerHTML='<span>'+owners()+(owners()===1?' bewoner':' bewoners')+'</span><span>'+ (quiet()?'Nachtrust':dark()?'Avond':hour()>=12?'Schemering':'Overdag')+' · '+e(net(S.book))+'</span><span>' +floors()+(floors()===1?' laag':' lagen')+'</span>'
 $('badge').textContent=bids()+alerts()||''
-$('tip').textContent=S.money<0?'Negatief saldo · open de bank':bids()?'Woningaanvraag in Post':alerts()?'Bekijk de meldingen in Post':quiet()?'Iedereen slaapt tot 06.00 uur':dark()?'Avondzaken open tot 02.00 uur':!S.rooms.some(r=>house(r?.k)&&!crew(r))?'Bouw een studio via de +':S.rooms.some(r=>r?.owner&&r.job==null)?'Kies een baan via de woning':owners()?'Tik op de klok voor het rooster':'Wacht op de eerste aanvraag'
+$('tip').textContent=S.money<0?(S.red?'Nog '+(3-S.red)+(S.red===2?' dag':' dagen')+' tot faillissement · open de bank':'Negatief saldo · open de bank'):bids()?'Woningaanvraag in Post':alerts()?'Bekijk de meldingen in Post':quiet()?'Iedereen slaapt tot 06.00 uur':dark()?'Avondzaken open tot 02.00 uur':!S.rooms.some(r=>house(r?.k)&&!crew(r))?'Bouw een studio via de +':S.rooms.some(r=>r?.owner&&r.job==null)?'Kies een baan via de woning':owners()?'Tik op de klok voor het rooster':'Wacht op de eerste aanvraag'
 }
 function tick(dt){
 let newBid=false,d=Math.floor(S.t/4),target=S.t+dt
@@ -893,7 +897,7 @@ while(d<Math.floor(target/4)){S.t=(d+1)*4;settle(d%24);d++;newBid=true;if(S.fail
 S.t=target
 if(!dark())S.rooms.forEach((r,i)=>{if(r&&house(r.k)&&!crew(r)&&!r.owner&&!r.bid&&S.t>=r.wait){
 newBid=true;r.pref=S.serial%profiles.length;r.bid=['Noor','Felix','Mila','Amir','Luna','Jesse','Yara','Finn','Liv','Sam'][S.serial++%10]
-r.offer=Math.round(types[r.k][1]*(1.23+Math.random()*.32+level(i)*.012)/50)*50;say('Nieuwe post van '+r.bid);save()}})
+r.offer=Math.round(types[r.k][1]*(r.resale?.25:1.1+Math.random()*.16+level(i)*.004)/50)*50;say('Nieuwe post van '+r.bid);save()}})
 if(newBid){hud();save();if(S.failed)insolvency()}}
 const btn=(a,b,f,disabled=false)=>'<button '+(disabled?'disabled':'')+' onclick="'+f+'"><span>'+a+'</span><span>'+b+'</span></button>'
 function show(title,html){$('panel').innerHTML='<div class=row><h2>'+title+'</h2><button onclick="shut()">✕</button></div>'+html;$('shade').hidden=false;$('panel').scrollTop=0}
@@ -908,9 +912,11 @@ function inspect(i){let r=S.rooms[i];if(!r)return choose(i);if(r.bid)return mail
 focusRoom(i);if(hotel(r))return show(label(r),'<div class=big>'+preview(r.k)+'</div>'+hotelPanel(i)+moveBtn(i)+upkeep(r,i)+(r.visitor==null?btn('Opruimen',e(types[r.k][1]/2),'removeRoom('+i+')'):''))
 if(crew(r))return show('Personeelsappartement','<div class=big>'+preview(100)+'</div>'+moveBtn(i)+teamPanel(r,i)+upkeep(r,i)+(r.team.some(Boolean)?'':btn('Opruimen','€ 2.600','removeRoom('+i+')')))
 let p=types[r.k][1],l=r.lv||0
-show(types[r.k][0],'<p>'+loc(i)+' · '+e(income(r))+' per dag</p><div class=big>'+preview(r.k)+'</div>'+(business(r)?btn('Voorraad · '+tiers[l],'Niveau '+(l+1),'stockUI('+i+')')+ratingBtn(i):r.owner?btn('Bewoner volgen',r.owner,'bio16('+adults().indexOf(r)+')'):'')+moveBtn(i)+(r.owner?btn('Relaties en gezin',r.partner?.owner||r.owner,'family('+i+')')+comfort(i):'')+upkeep(r,i)+(bonus(r)?'<p>Combinatie actief · +25%</p>':'')+(house(r.k)?(r.owner?household(i):'<p>Wacht op een aanvraag</p>'):shopInfo(i)+(l<3?btn('Verbeter omzet met 35% van de basis',e(p/2),'upgrade('+i+')',S.money<p/2):'Hoogste niveau'))+(r.owner||r.anchor||staff(i).length?'':btn('Opruimen','+'+e(p/2),'removeRoom('+i+')')))}
-function upgrade(i){let r=S.rooms[i];if(!business(r)||r.lv>=3||S.money<types[r.k][1]/2)return;S.money-=types[r.k][1]/2;r.lv=(r.lv||0)+1;r.stock[r.lv]=8;finish13();stockUI(i)}
-function removeRoom(i){if(S.rooms[i].anchor||staff(i).length)return;S.money+=types[S.rooms[i].k][1]/2;S.rooms[i]=null;shut()}
+show(types[r.k][0],'<p>'+loc(i)+' · '+e(income(r))+' per dag</p><div class=big>'+preview(r.k)+'</div>'+(business(r)?btn('Voorraad · '+tiers[l],'Niveau '+(l+1),'stockUI('+i+')')+ratingBtn(i):r.owner?btn('Bewoner volgen',r.owner,'bio16('+adults().indexOf(r)+')'):'')+moveBtn(i)+(r.owner?btn('Relaties en gezin',r.partner?.owner||r.owner,'family('+i+')')+comfort(i):'')+upkeep(r,i)+(bonus(r)?'<p>Combinatie actief · +25%</p>':'')+(house(r.k)?(r.owner?household(i):'<p>Wacht op een aanvraag</p>'):shopInfo(i)+(l<3?btn('Verbeter omzet met 35% van de basis'+(l===1?'<small>Inclusief tweede baan</small>':''),e(upPrice(r)),'upgrade('+i+')',S.money<upPrice(r)):'Hoogste niveau'))+(r.owner||r.anchor||staff(i).length?'':btn('Opruimen','+'+e(refund(r)),'removeRoom('+i+')')))}
+const upPrice=r=>types[r.k][1]*[.5,.75,1][r.lv||0]
+function upgrade(i){let r=S.rooms[i];if(!business(r)||r.lv>=3||S.money<upPrice(r))return;S.money-=upPrice(r);r.lv=(r.lv||0)+1;r.stock[r.lv]=8;finish13();stockUI(i)}
+const refund=r=>r.resale?0:types[r.k][1]/2
+function removeRoom(i){if(S.rooms[i].anchor||staff(i).length)return;S.money+=refund(S.rooms[i]);S.rooms[i]=null;shut()}
 function info(){show('Mega Complex Story','<small>Versie 1.6 · '+esc(slots[active].name)+((volatileMode||damaged.has(active))?' · Tijdelijk spel':'')+'</small>'+btn('Complexbeheer','Nieuw · 1.6','hub16()')+btn('Opslaan en naar beginscherm','›','home()')+btn('Reservekopie bewaren','JSON','backup(active)')+btn('Relaties en gezinnen','Bekijk','families()')+btn('Onder de grond','Kelders','underground()')+btn('Markt en kalender',seasons[season(day())],'market()')+btn('Sterren en doelen',S.prizes.length+' / 5','awards()')+btn('Bank en belasting',e(S.loan)+' geleend','bank()')+btn('Liften en roltrappen','Vervoer','transport()')+btn('Gebouwbeheer','Personeel','operations()')+btn('Woonplezier','Klachten','wellbeing()')+btn('Resultaat per zaak','›','report()')+btn('Bewoners en banen',owners(),'people()')+btn('Dag en nacht',clock(hour()),'schedule()')+btn('Bouwgids','107 types','catalog()')+btn('Kasboek',e(net(S.book)),'finances()')+btn('Terug naar de straat','↓','zoom=2.04;dx=9999;dy=0;shut()')+S.rooms.map((r,i)=>r?btn(types[r.k][0]+'<small>'+loc(i)+'</small>',r.owner||e(income(r)),'inspect('+i+')'):'').join(''))}
 $('speed').onclick=()=>{$('speed').textContent=(speed=speed===1?2:speed===2?4:1)+'×'}
 $('pause').onclick=()=>{paused=!paused;$('pause').classList.toggle('play',paused);$('pause').ariaLabel=paused?'Hervatten':'Pauze'}
